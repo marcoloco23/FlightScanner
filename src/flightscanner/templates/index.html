@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}FlightScanner — Find Cheap Flights{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto">
+    <h1 class="text-3xl font-bold text-gray-800 mb-2">Find Cheap Flights</h1>
+    <p class="text-gray-500 mb-6">Search across multiple providers to find the best deals.</p>
+
+    <form
+        hx-post="/api/flights/search"
+        hx-target="#results"
+        hx-indicator="#spinner"
+        hx-headers='{"Content-Type": "application/json"}'
+        hx-ext="json-enc"
+        class="bg-white rounded-lg shadow p-6 space-y-4"
+    >
+        <div class="grid grid-cols-2 gap-4">
+            <div>
+                <label for="origin" class="block text-sm font-medium text-gray-700 mb-1">From</label>
+                <input type="text" name="origin" id="origin" placeholder="JFK"
+                    class="w-full border rounded-md px-3 py-2 uppercase" maxlength="3" required>
+            </div>
+            <div>
+                <label for="destination" class="block text-sm font-medium text-gray-700 mb-1">To</label>
+                <input type="text" name="destination" id="destination" placeholder="LAX"
+                    class="w-full border rounded-md px-3 py-2 uppercase" maxlength="3" required>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+            <div>
+                <label for="departure_date" class="block text-sm font-medium text-gray-700 mb-1">Departure</label>
+                <input type="date" name="departure_date" id="departure_date"
+                    class="w-full border rounded-md px-3 py-2" required>
+            </div>
+            <div>
+                <label for="return_date" class="block text-sm font-medium text-gray-700 mb-1">Return (optional)</label>
+                <input type="date" name="return_date" id="return_date"
+                    class="w-full border rounded-md px-3 py-2">
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+            <div>
+                <label for="adults" class="block text-sm font-medium text-gray-700 mb-1">Passengers</label>
+                <select name="adults" id="adults" class="w-full border rounded-md px-3 py-2">
+                    <option value="1" selected>1 Adult</option>
+                    <option value="2">2 Adults</option>
+                    <option value="3">3 Adults</option>
+                    <option value="4">4 Adults</option>
+                </select>
+            </div>
+            <div>
+                <label for="max_stops" class="block text-sm font-medium text-gray-700 mb-1">Max stops</label>
+                <select name="max_stops" id="max_stops" class="w-full border rounded-md px-3 py-2">
+                    <option value="">Any</option>
+                    <option value="0">Non-stop only</option>
+                    <option value="1">1 stop max</option>
+                    <option value="2">2 stops max</option>
+                </select>
+            </div>
+        </div>
+
+        <button type="submit"
+            class="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition font-medium">
+            Search Flights
+        </button>
+
+        <div id="spinner" class="htmx-indicator text-center text-gray-500">
+            Searching providers...
+        </div>
+    </form>
+
+    <div id="results" class="mt-6"></div>
+</div>
+
+<script>
+    // Set minimum departure date to today
+    document.getElementById('departure_date').min = new Date().toISOString().split('T')[0];
+    document.getElementById('return_date').min = new Date().toISOString().split('T')[0];
+
+    // Render JSON search results as HTML
+    document.body.addEventListener('htmx:beforeSwap', function(evt) {
+        if (evt.detail.target.id === 'results') {
+            try {
+                const data = JSON.parse(evt.detail.serverResponse);
+                evt.detail.serverResponse = renderResults(data);
+            } catch (e) {
+                // Not JSON, leave as-is
+            }
+        }
+    });
+
+    function renderResults(data) {
+        if (!data.results || data.results.length === 0) {
+            return '<div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-yellow-700">No flights found. Try different dates or airports.</div>';
+        }
+
+        let html = '<div class="space-y-3">';
+        html += '<p class="text-gray-500 text-sm">' + data.count + ' flights found</p>';
+
+        for (const f of data.results) {
+            const stops = f.stops === 0 ? 'Non-stop' : f.stops + ' stop' + (f.stops > 1 ? 's' : '');
+            const duration = f.duration_minutes ? Math.floor(f.duration_minutes / 60) + 'h ' + (f.duration_minutes % 60) + 'm' : '';
+            const link = f.deep_link ? '<a href="' + f.deep_link + '" target="_blank" class="text-blue-600 hover:underline text-sm">Book &rarr;</a>' : '';
+
+            html += '<div class="bg-white rounded-lg shadow-sm border p-4 flex items-center justify-between">';
+            html += '<div>';
+            html += '<div class="font-medium text-gray-800">' + f.airline + '</div>';
+            html += '<div class="text-sm text-gray-500">' + f.origin + ' &rarr; ' + f.destination + ' &middot; ' + stops + (duration ? ' &middot; ' + duration : '') + '</div>';
+            html += '</div>';
+            html += '<div class="text-right">';
+            html += '<div class="text-xl font-bold text-green-600">$' + f.price.toFixed(2) + '</div>';
+            html += '<div class="text-xs text-gray-400">' + f.provider + '</div>';
+            html += link;
+            html += '</div>';
+            html += '</div>';
+        }
+        html += '</div>';
+        return html;
+    }
+</script>
+{% endblock %}
